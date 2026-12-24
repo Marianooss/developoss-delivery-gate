@@ -260,7 +260,7 @@ function parseHomepage(html, origin) {
   const words = visibleText.split(/\s+/).filter((w) => w.length > 1);
   const wordCount = words.length;
 
-  const isEmptySpaShell = wordCount < 60 && /id=["'](root|app|__next)["']/i.test(html);
+  const isEmptySpaShell = wordCount < 45 || (wordCount < 60 && /id=["'](root|app|__next)["']/i.test(html));
 
   return {
     title,
@@ -389,13 +389,18 @@ export async function auditWebsiteGeo(targetUrl, options = {}) {
   });
 
   if (!robotsPresent) {
+    const robotsReason = !robotsRes.ok
+      ? `HTTP ${robotsRes.status}`
+      : isLikelyHtmlSoft404(robotsRes, "robots.txt")
+        ? `HTTP ${robotsRes.status} (HTML soft-404 / redirect to ${robotsRes.finalUrl})`
+        : `HTTP ${robotsRes.status} (empty)`;
     addFinding(
       "ROBOTS_MISSING",
       "MEDIUM",
       "AI Crawler Access",
       "Missing or invalid /robots.txt file",
       "Crawlers have no explicit sitemap pointer or clear AI search access policy.",
-      `GET ${origin}/robots.txt -> HTTP ${robotsRes.status}`,
+      `GET ${origin}/robots.txt -> ${robotsReason}`,
       "Publish a clean /robots.txt explicitly allowing OAI-SearchBot, PerplexityBot, and Claude-SearchBot with a Sitemap directive.",
       `User-agent: OAI-SearchBot\nAllow: /\n\nUser-agent: PerplexityBot\nAllow: /\n\nUser-agent: Claude-SearchBot\nAllow: /\n\nSitemap: ${origin}/sitemap.xml`
     );
@@ -445,13 +450,18 @@ export async function auditWebsiteGeo(targetUrl, options = {}) {
   const starterJsonLd = buildStarterJsonLd(host, origin, home);
 
   if (!llmsPresent) {
+    const llmsReason = !llmsRes.ok
+      ? `HTTP ${llmsRes.status}`
+      : isLikelyHtmlSoft404(llmsRes, "llms.txt")
+        ? `HTTP ${llmsRes.status} (HTML soft-404 / redirect to ${llmsRes.finalUrl})`
+        : `HTTP ${llmsRes.status} (empty/stub: ${llmsRes.text.trim().length} bytes)`;
     addFinding(
       "LLMS_TXT_MISSING",
       "HIGH",
       "LLM Readiness Standard",
       "No /llms.txt file found at domain root",
       "LLMs and agent crawlers have no curated Markdown index of your core services, positioning, and canonical pages.",
-      `GET ${origin}/llms.txt -> HTTP ${llmsRes.status} (${llmsRes.contentType || "missing/soft-404"})`,
+      `GET ${origin}/llms.txt -> ${llmsReason}`,
       "Deploy a clean Markdown /llms.txt file at the root of your domain summarizing your brand, offerings, and canonical links.",
       starterLlms.split("\n").slice(0, 12).join("\n")
     );
