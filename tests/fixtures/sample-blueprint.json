@@ -1,0 +1,161 @@
+{
+  "projectName": "ClinicFlow Booking SaaS (Portfolio Sample)",
+  "clientName": "Sample Health Startup",
+  "date": "2026-12-24",
+  "verdict": "GO",
+  "summary": "Dev-ready MVP architecture for a multi-tenant appointment booking and automated email/WhatsApp reminder SaaS targeting independent clinics. Scoped strictly to 5 core workflows so a single senior developer can ship Phase 1 in 4-5 weeks without rework.",
+  "architectureFlow": {
+    "nodes": [
+      { "title": "Patient & Clinic Web", "sub": "Public Booking + Staff Portal" },
+      { "title": "Next.js App & API", "sub": "Zod Validation + Auth Middleware" },
+      { "title": "Supabase Postgres", "sub": "Strict clinic_id RLS Policies" },
+      { "title": "Stripe & Reminder Queue", "sub": "HMAC Webhooks + Resend/Twilio" }
+    ],
+    "securityBoundary": "Security boundary: JWT session & role check in API + mandatory clinic_id Row Level Security inside PostgreSQL"
+  },
+  "stack": [
+    {
+      "layer": "Frontend & Web App",
+      "choice": "Next.js (App Router) + TypeScript Strict + Tailwind CSS",
+      "rationale": "Single codebase for marketing pages, authenticated clinic portal, and public booking links; easiest stack to hire developers for."
+    },
+    {
+      "layer": "Database & Auth",
+      "choice": "Supabase (PostgreSQL + Row Level Security + Supabase Auth)",
+      "rationale": "Enforces tenant isolation (clinic_id) directly at the database layer so one clinic can never read another clinic's patient appointments."
+    },
+    {
+      "layer": "Payments & Subscriptions",
+      "choice": "Stripe Billing (Checkout + Customer Portal + Webhooks)",
+      "rationale": "Avoids building custom invoice/cancellation UI; idempotent webhook handler controls subscription status."
+    },
+    {
+      "layer": "Notifications",
+      "choice": "Resend (Email) + Twilio/WhatsApp Business API via Queue",
+      "rationale": "Decouples reminder delivery from user requests with automatic retry on transient provider failures."
+    }
+  ],
+  "dataModel": [
+    {
+      "table": "public.clinics",
+      "columns": "id (uuid PK), slug (unique), name, timezone, stripe_customer_id, plan_status, created_at",
+      "rlsRule": "SELECT/UPDATE restricted to clinic members in clinic_members with role = 'owner'."
+    },
+    {
+      "table": "public.clinic_members",
+      "columns": "id (uuid PK), clinic_id (FK), user_id (FK auth.users), role ('owner'|'receptionist')",
+      "rlsRule": "Users read only their own memberships; only 'owner' can invite or revoke staff."
+    },
+    {
+      "table": "public.providers",
+      "columns": "id (uuid PK), clinic_id (FK), full_name, specialty, weekly_schedule_json, active",
+      "rlsRule": "Staff CRUD scoped by clinic_id; public booking reads active slots only via RPC/view."
+    },
+    {
+      "table": "public.appointments",
+      "columns": "id (uuid PK), clinic_id (FK), provider_id (FK), patient_name, patient_email, slot_start, status",
+      "rlsRule": "UNIQUE(provider_id, slot_start) prevents double booking; RLS enforces clinic_id = member clinic."
+    }
+  ],
+  "permissions": [
+    {
+      "role": "Clinic Owner",
+      "read": "All clinic providers, appointments, analytics & billing status",
+      "write": "Manage providers, schedules, bookings & staff invites",
+      "admin": "Stripe Customer Portal, plan upgrades, clinic settings"
+    },
+    {
+      "role": "Receptionist",
+      "read": "Assigned clinic calendar & patient booking details",
+      "write": "Create, confirm, reschedule or cancel appointments",
+      "admin": "No access to billing, Stripe portal or staff deletion"
+    },
+    {
+      "role": "Patient (Public Link)",
+      "read": "Available time slots for chosen clinic slug & provider only",
+      "write": "Book an open slot; cancel/reschedule via signed one-time token",
+      "admin": "Zero access to other patients or clinic internals"
+    }
+  ],
+  "apiContracts": [
+    {
+      "endpoint": "POST /api/public/bookings",
+      "auth": "Public + Rate Limit + Turnstile/Honeypot",
+      "contract": "Validates payload with Zod; inserts appointment inside DB transaction; returns 409 Conflict if slot already taken."
+    },
+    {
+      "endpoint": "PATCH /api/appointments/[id]",
+      "auth": "Supabase JWT + clinic_members check",
+      "contract": "Updates status or slot_start; verifies clinic_id ownership via RLS; enqueues updated reminder email."
+    },
+    {
+      "endpoint": "POST /api/webhooks/stripe",
+      "auth": "Stripe HMAC signature (constructEvent)",
+      "contract": "Idempotent upsert on event.id; syncs clinics.plan_status on checkout.session.completed & subscription.deleted."
+    },
+    {
+      "endpoint": "CRON /api/jobs/reminders",
+      "auth": "Bearer CRON_SECRET header",
+      "contract": "Finds confirmed appointments 24h ahead not yet reminded; dispatches Resend email and logs reminder_sent_at."
+    }
+  ],
+  "milestones": [
+    {
+      "phase": "Phase 1 — Foundation & Auth",
+      "scope": "Multi-tenant schema, Supabase RLS policies, clinic onboarding, role permissions (Owner / Receptionist).",
+      "estimate": "1.5 weeks",
+      "doneCriteria": "RLS verified across 2 test clinics; zero cross-tenant reads; CI running typecheck + tests."
+    },
+    {
+      "phase": "Phase 2 — Booking Engine & Calendar",
+      "scope": "Provider availability rules, public booking link, double-booking lock (unique DB constraint), reschedule/cancel flow.",
+      "estimate": "2 weeks",
+      "doneCriteria": "Concurrent booking test passes without slot collision; all 7 UI states covered."
+    },
+    {
+      "phase": "Phase 3 — Reminders, Billing & Launch",
+      "scope": "24h automated reminders, Stripe plan gating, Sentry error tracking, staging smoke test.",
+      "estimate": "1.5 weeks",
+      "doneCriteria": "End-to-end checkout webhook test green; production readiness triage returns GO."
+    }
+  ],
+  "costEstimate": [
+    {
+      "tier": "MVP / Early Beta (<= 10 clinics, 1,500 bookings/mo)",
+      "monthlyUsd": "$45 - $75 / mo",
+      "notes": "Vercel Pro ($20), Supabase Pro ($25), Resend Free/Starter, transactional WhatsApp usage."
+    },
+    {
+      "tier": "Growth (100 clinics, 25,000 bookings/mo)",
+      "monthlyUsd": "$180 - $320 / mo",
+      "notes": "Supabase compute upgrade, dedicated queue worker, messaging volume scales linearly with bookings."
+    }
+  ],
+  "risks": [
+    {
+      "severity": "CRITICAL",
+      "risk": "Cross-clinic patient data exposure if tenant filtering is only checked in frontend code.",
+      "mitigation": "Enforce PostgreSQL Row Level Security (clinic_id = current user's clinic) on every table plus automated cross-tenant integration tests."
+    },
+    {
+      "severity": "HIGH",
+      "risk": "Double-booked appointment slots under concurrent user requests.",
+      "mitigation": "Use a PostgreSQL exclusion/unique constraint on (provider_id, slot_start) instead of read-then-write checks in JavaScript."
+    },
+    {
+      "severity": "MEDIUM",
+      "risk": "Scope creep from custom EHR/medical history modules before validating booking retention.",
+      "mitigation": "Explicitly keep clinical records Out of Scope in Phase 1; revisit only after 10 paying clinics renew month 2."
+    }
+  ],
+  "decisions": [
+    {
+      "question": "Will clinics require WhatsApp reminders in Phase 1 or is Email + SMS sufficient?",
+      "recommended": "Launch with Email (zero approval delay) + add WhatsApp Business templates in Week 4 once Meta business verification completes."
+    },
+    {
+      "question": "Should patients pay deposits online during booking in Phase 1?",
+      "recommended": "Defer patient-to-clinic Stripe Connect payouts to Phase 2; focus Phase 1 on clinic SaaS subscription billing."
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "projectName": "ClinicFlow SaaS de Turnos (Muestra de Portafolio)",
+  "clientName": "Startup de Salud (Muestra)",
+  "date": "2026-12-24",
+  "verdict": "GO",
+  "summary": "Arquitectura MVP lista para desarrollo de un SaaS multi-tenant de gestión de turnos y recordatorios automáticos por email/WhatsApp para clínicas independientes. Alcance acotado estrictamente a 5 flujos clave para que un solo programador senior entregue la Fase 1 en 4 a 5 semanas sin retrabajo.",
+  "architectureFlow": {
+    "nodes": [
+      { "title": "Web Pacientes y Clínica", "sub": "Link Público + Portal Staff" },
+      { "title": "Next.js App & API", "sub": "Validación Zod + Auth Middleware" },
+      { "title": "Supabase Postgres", "sub": "RLS Estricto por clinic_id" },
+      { "title": "Stripe & Cola Avisos", "sub": "Webhooks HMAC + Resend/WA" }
+    ],
+    "securityBoundary": "Frontera de seguridad: validación JWT y rol en API + aislamiento obligatorio por clinic_id con Row Level Security en PostgreSQL"
+  },
+  "stack": [
+    {
+      "layer": "Frontend y App Web",
+      "choice": "Next.js (App Router) + TypeScript Strict + Tailwind CSS",
+      "rationale": "Un único repositorio para sitio público, portal autenticado de clínicas y links de reserva; es el stack con mayor oferta de desarrolladores."
+    },
+    {
+      "layer": "Base de Datos y Auth",
+      "choice": "Supabase (PostgreSQL + Row Level Security + Supabase Auth)",
+      "rationale": "Garantiza aislamiento multi-tenant (clinic_id) directo en base de datos para que una clínica jamás pueda ver turnos de otra."
+    },
+    {
+      "layer": "Pagos y Suscripciones",
+      "choice": "Stripe Billing (Checkout + Portal de Cliente + Webhooks)",
+      "rationale": "Evita desarrollar pantallas propias de facturación y bajas; el webhook idempotente controla el estado real del plan."
+    },
+    {
+      "layer": "Notificaciones",
+      "choice": "Resend (Email) + WhatsApp Business API vía Cola",
+      "rationale": "Desacopla el envío de recordatorios del flujo principal con reintentos automáticos ante caídas temporales."
+    }
+  ],
+  "dataModel": [
+    {
+      "table": "public.clinics",
+      "columns": "id (uuid PK), slug (unique), name, timezone, stripe_customer_id, plan_status, created_at",
+      "rlsRule": "SELECT/UPDATE restringido a miembros en clinic_members con role = 'owner'."
+    },
+    {
+      "table": "public.clinic_members",
+      "columns": "id (uuid PK), clinic_id (FK), user_id (FK auth.users), role ('owner'|'receptionist')",
+      "rlsRule": "Cada usuario solo lee sus propias membresías; solo 'owner' puede invitar o revocar personal."
+    },
+    {
+      "table": "public.providers",
+      "columns": "id (uuid PK), clinic_id (FK), full_name, specialty, weekly_schedule_json, active",
+      "rlsRule": "CRUD del staff acotado por clinic_id; la reserva pública solo consulta disponibilidad vía RPC/vista."
+    },
+    {
+      "table": "public.appointments",
+      "columns": "id (uuid PK), clinic_id (FK), provider_id (FK), patient_name, patient_email, slot_start, status",
+      "rlsRule": "UNIQUE(provider_id, slot_start) evita doble turno; RLS exige clinic_id igual a la clínica del usuario."
+    }
+  ],
+  "permissions": [
+    {
+      "role": "Dueño de Clínica",
+      "read": "Todos los profesionales, agenda, métricas y estado de suscripción",
+      "write": "Alta/edición de profesionales, horarios, turnos e invitaciones de staff",
+      "admin": "Portal Stripe, cambio de plan y configuración de la clínica"
+    },
+    {
+      "role": "Recepcionista",
+      "read": "Agenda de la clínica asignada y datos de contacto del turno",
+      "write": "Crear, confirmar, reprogramar o cancelar turnos",
+      "admin": "Sin acceso a facturación, Stripe ni eliminación de usuarios"
+    },
+    {
+      "role": "Paciente (Link Público)",
+      "read": "Solo horarios libres del link público de la clínica/profesional",
+      "write": "Reservar horario libre; cancelar/reprogramar con token firmado de un uso",
+      "admin": "Cero acceso a otros pacientes ni configuración interna"
+    }
+  ],
+  "apiContracts": [
+    {
+      "endpoint": "POST /api/public/bookings",
+      "auth": "Público + Rate Limit + Turnstile/Honeypot",
+      "contract": "Valida payload con Zod; inserta el turno en transacción SQL; devuelve 409 Conflict si el horario ya se ocupó."
+    },
+    {
+      "endpoint": "PATCH /api/appointments/[id]",
+      "auth": "JWT Supabase + verificación clinic_members",
+      "contract": "Actualiza estado o slot_start; verifica pertenencia vía RLS; encola nuevo recordatorio al paciente."
+    },
+    {
+      "endpoint": "POST /api/webhooks/stripe",
+      "auth": "Firma HMAC Stripe (constructEvent)",
+      "contract": "Upsert idempotente por event.id; sincroniza clinics.plan_status en checkout completado y baja de suscripción."
+    },
+    {
+      "endpoint": "CRON /api/jobs/reminders",
+      "auth": "Header Bearer CRON_SECRET",
+      "contract": "Busca turnos confirmados a 24h sin aviso enviado; despacha mail vía Resend y registra reminder_sent_at."
+    }
+  ],
+  "milestones": [
+    {
+      "phase": "Fase 1 — Base y Autenticación",
+      "scope": "Esquema multi-tenant, políticas RLS en Supabase, alta de clínica y matriz de permisos (Dueño / Recepcionista).",
+      "estimate": "1,5 semanas",
+      "doneCriteria": "RLS probado entre 2 clínicas de test sin fugas cruzadas; CI corriendo typecheck y tests."
+    },
+    {
+      "phase": "Fase 2 — Motor de Turnos y Agenda",
+      "scope": "Reglas de disponibilidad, link público de reserva, bloqueo contra doble turno (constraint único en DB) y cancelación/reprogramación.",
+      "estimate": "2 semanas",
+      "doneCriteria": "Test de concurrencia pasa sin colisión de horarios; los 7 estados de UI cubiertos."
+    },
+    {
+      "phase": "Fase 3 — Recordatorios, Cobros y Lanzamiento",
+      "scope": "Recordatorios automáticos 24h antes, control de suscripción Stripe, monitoreo Sentry y smoke test en staging.",
+      "estimate": "1,5 semanas",
+      "doneCriteria": "Flujo completo de pago y webhook en verde; triage pre-lanzamiento en dictamen GO."
+    }
+  ],
+  "costEstimate": [
+    {
+      "tier": "MVP / Beta Inicial (<= 10 clínicas, 1.500 turnos/mes)",
+      "monthlyUsd": "$45 - $75 USD / mes",
+      "notes": "Vercel Pro ($20), Supabase Pro ($25), Resend Starter y consumo transaccional de mensajería."
+    },
+    {
+      "tier": "Crecimiento (100 clínicas, 25.000 turnos/mes)",
+      "monthlyUsd": "$180 - $320 USD / mes",
+      "notes": "Upgrade de cómputo en Supabase, worker dedicado de colas y costo variable lineal por volumen de mensajes."
+    }
+  ],
+  "risks": [
+    {
+      "severity": "CRITICAL",
+      "risk": "Exposición de turnos entre clínicas distintas si el filtrado por tenant solo se valida en el frontend.",
+      "mitigation": "Aplicar PostgreSQL Row Level Security (clinic_id del usuario autenticado) en cada tabla más tests automatizados cross-tenant."
+    },
+    {
+      "severity": "HIGH",
+      "risk": "Turnos duplicados cuando dos pacientes reservan el mismo horario al mismo segundo.",
+      "mitigation": "Usar una restricción UNIQUE / EXCLUSION en PostgreSQL sobre (provider_id, slot_start) en lugar de validarlo solo en JavaScript."
+    },
+    {
+      "severity": "MEDIUM",
+      "risk": "Desborde de presupuesto al intentar agregar historia clínica electrónica antes de validar retención.",
+      "mitigation": "Dejar historia clínica explícitamente Fuera de Alcance en Fase 1 y reevaluar tras 10 clínicas pagando el mes 2."
+    }
+  ],
+  "decisions": [
+    {
+      "question": "¿Los recordatorios por WhatsApp son obligatorios en Fase 1 o alcanza con Email + SMS?",
+      "recommended": "Lanzar con Email (sin demora de aprobación) y sumar plantillas de WhatsApp Business en la Semana 4 al completarse la verificación de Meta."
+    },
+    {
+      "question": "¿Los pacientes pagan seña online al reservar en Fase 1?",
+      "recommended": "Postergar cobros entre paciente y clínica (Stripe Connect) a Fase 2 y focalizar Fase 1 en la suscripción mensual de las clínicas."
+    }
+  ]
+}

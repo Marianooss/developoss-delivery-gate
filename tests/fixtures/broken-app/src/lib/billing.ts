@@ -1,0 +1,1 @@
+export const supabase_service_role_key = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiZGVtbyI6dHJ1ZX0.fixtureSignatureOnly123";

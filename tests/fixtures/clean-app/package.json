@@ -1,0 +1,9 @@
+{
+  "name": "clean-saas-app",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "next build",
+    "lint": "eslint .",
+    "test": "vitest run"
+  }
+}

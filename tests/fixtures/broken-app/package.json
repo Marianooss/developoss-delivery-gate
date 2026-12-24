@@ -1,0 +1,7 @@
+{
+  "name": "broken-vibe-saas",
+  "version": "0.1.0",
+  "scripts": {
+    "build": "next build"
+  }
+}
