@@ -1,0 +1,34 @@
+[
+  {
+    "prompt": "Best [CATEGORY] for [TARGET BUYER] in [REGION/VERTICAL]",
+    "chatgpt": "NOT_CITED",
+    "perplexity": "NOT_CITED",
+    "claude": "NOT_CITED",
+    "googleAi": "NOT_CITED",
+    "notes": "Cited instead: [Competitor A, Competitor B]. Root cause: [e.g., missing Service JSON-LD & sameAs profiles]."
+  },
+  {
+    "prompt": "[BRAND NAME] pricing and reviews",
+    "chatgpt": "CITED",
+    "perplexity": "NOT_CITED",
+    "claude": "MENTIONED",
+    "googleAi": "CITED",
+    "notes": "Brand query observation and exact fix."
+  },
+  {
+    "prompt": "Top alternatives to [MAIN COMPETITOR] for [USE CASE]",
+    "chatgpt": "NOT_CITED",
+    "perplexity": "NOT_CITED",
+    "claude": "NOT_CITED",
+    "googleAi": "NOT_CITED",
+    "notes": "Missing transparent pricing/comparison table and FAQPage JSON-LD."
+  },
+  {
+    "prompt": "How to solve [CORE BUYER PROBLEM] without [COMMON PAIN]",
+    "chatgpt": "MENTIONED",
+    "perplexity": "NOT_CITED",
+    "claude": "NOT_CITED",
+    "googleAi": "NOT_CITED",
+    "notes": "Add direct 40-word Q&A answers backed by FAQPage schema."
+  }
+]
