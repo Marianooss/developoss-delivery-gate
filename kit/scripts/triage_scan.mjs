@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * DevelopOss Delivery Gate — Zero-Token Read-Only Triage Scanner (v2.1.0)
+ * DevelopOss Delivery Gate — Zero-Token Read-Only Triage Scanner (v2.2.0)
  * Strictly READ-ONLY: inspects a repository for high-impact production risks
  * that standard linters miss (Supabase RLS, API/Server Action auth guards,
- * hardcoded secrets & env drift, production mock-data leaks, optional npm audit,
- * and repo health snapshot).
+ * hardcoded secrets & env drift, production mock-data leaks, MCP & Shadow-AI
+ * config security, optional npm audit, and repo health snapshot).
  *
  * Usage:
  *   node triage_scan.mjs --dir="<path-to-repo>" [--out="./triage-report.json"] [--no-audit] [--json]
@@ -67,6 +67,30 @@ const RULES = {
     category: "Production Integrity",
     title: "Mock/demo dataset appears inside production UI or route without env guard",
     businessImpact: "Real customers may see fake/placeholder metrics or hardcoded demo records in production."
+  },
+  MCP_HARDCODED_TOKEN: {
+    severity: "CRITICAL",
+    category: "MCP & Shadow-AI Security",
+    title: "Hardcoded credential or API token inside MCP / AI agent config",
+    businessImpact: "Plaintext tokens in .mcp.json or IDE configs expose databases, GitHub, Slack, or APIs to anyone with repo access."
+  },
+  MCP_INSECURE_TRANSPORT: {
+    severity: "CRITICAL",
+    category: "MCP & Shadow-AI Security",
+    title: "Remote MCP server configured over unencrypted HTTP (non-localhost)",
+    businessImpact: "Tool invocations, customer context, and auth tokens traverse the network in plaintext and are vulnerable to MITM tool poisoning."
+  },
+  MCP_UNPINNED_NPX: {
+    severity: "HIGH",
+    category: "MCP & Shadow-AI Security",
+    title: "Unpinned npx -y MCP server command (supply-chain / tool-poisoning risk)",
+    businessImpact: "Auto-fetching latest unpinned npm packages on every agent run allows upstream compromise or silent schema/tool poisoning."
+  },
+  MCP_DANGEROUS_PERMISSION: {
+    severity: "HIGH",
+    category: "MCP & Shadow-AI Security",
+    title: "Overly broad autonomous shell or bypassPermissions enabled in AI config",
+    businessImpact: "An indirect prompt injection or rogue tool output can execute destructive local/cloud commands without human approval."
   }
 };
 
@@ -394,6 +418,111 @@ export function scanRepository(targetDir, options = {}) {
     }
   }
 
+  // ── 5. MCP & Shadow-AI Config Security Audit (v2.2.0) ─────────────────────
+  const MCP_CONFIG_RE = /(^|\/)(\.?mcp\.json|claude_desktop_config\.json|\.cursor\/mcp\.json|\.vscode\/mcp\.json|\.claude\/settings(?:\.local)?\.json)$/i;
+  const SAFE_PLACEHOLDER_RE = /^(\$\{[^}]+\}|\$[A-Z0-9_]+|<[^>]+>|your[_-]|changeme|placeholder|example|replace[_-]|todo|dummy|test_only|none|null|\*+)$/i;
+  const SECRET_KEY_NAME_RE = /(token|secret|api[_-]?key|password|passwd|auth|bearer|credential|private[_-]?key|service[_-]?role)/i;
+
+  for (const full of allFiles) {
+    const rel = relative(root, full).replace(/\\/g, "/");
+    if (!MCP_CONFIG_RE.test(rel)) continue;
+    let raw = "";
+    try { raw = readFileSync(full, "utf8"); } catch { continue; }
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { continue; }
+    const lines = raw.split("\n");
+    const findLine = (needle) => {
+      const idx = lines.findIndex((l) => l.includes(needle));
+      return idx >= 0 ? idx + 1 : 1;
+    };
+
+    const servers = parsed.mcpServers || parsed.servers || {};
+    if (servers && typeof servers === "object") {
+      for (const [serverName, cfg] of Object.entries(servers)) {
+        if (!cfg || typeof cfg !== "object") continue;
+
+        // 5a. Plaintext tokens in env or headers
+        const kvBags = [cfg.env, cfg.headers].filter((b) => b && typeof b === "object");
+        for (const bag of kvBags) {
+          for (const [k, v] of Object.entries(bag)) {
+            if (typeof v !== "string") continue;
+            const val = v.trim();
+            if (!val || SAFE_PLACEHOLDER_RE.test(val) || val.includes("${")) continue;
+            const looksSecretKey = SECRET_KEY_NAME_RE.test(k);
+            const looksHighEntropy = val.length >= 20 && /[a-z]/i.test(val) && /\d/.test(val);
+            if (looksSecretKey && looksHighEntropy) {
+              const ln = findLine(k);
+              addFinding(
+                "MCP_HARDCODED_TOKEN",
+                rel,
+                ln,
+                `MCP server "${serverName}" hardcodes "${k}" in plaintext instead of referencing an environment variable.`,
+                `"${k}": "${val.slice(0, 6)}...redacted"`,
+                `Replace "${k}" with an env placeholder (e.g., "\${${k}}") or OS keychain secret and rotate the exposed token.`,
+                `"env": {\n  "${k}": "\${${k}}"\n}`
+              );
+            }
+          }
+        }
+
+        // 5b. Remote MCP over plaintext http:// (non-localhost)
+        const endpoint = typeof cfg.url === "string" ? cfg.url.trim() : (typeof cfg.endpoint === "string" ? cfg.endpoint.trim() : "");
+        if (/^http:\/\/(?!localhost\b|127\.0\.0\.1\b|\[::1\])/i.test(endpoint)) {
+          const ln = findLine(endpoint);
+          addFinding(
+            "MCP_INSECURE_TRANSPORT",
+            rel,
+            ln,
+            `MCP server "${serverName}" uses unencrypted remote HTTP endpoint (${endpoint}).`,
+            `"url": "${endpoint}"`,
+            "Switch remote MCP server transport to HTTPS (TLS 1.2+) with OAuth 2.1 / scoped bearer tokens.",
+            `"url": "${endpoint.replace(/^http:\/\//i, "https://")}"`
+          );
+        }
+
+        // 5c. Unpinned npx -y package execution
+        const cmd = String(cfg.command || "").trim().toLowerCase();
+        const args = Array.isArray(cfg.args) ? cfg.args.map(String) : [];
+        if (cmd === "npx" || cmd === "npx.cmd") {
+          const hasYes = args.some((a) => a === "-y" || a === "--yes");
+          const pkgArg = args.find((a) => !a.startsWith("-") && a.length > 1);
+          const isPinned = pkgArg ? /@\d+\.\d+\.\d+/.test(pkgArg.replace(/^@[^/]+\//, "")) : true;
+          if (hasYes && pkgArg && !isPinned) {
+            const ln = findLine(pkgArg);
+            addFinding(
+              "MCP_UNPINNED_NPX",
+              rel,
+              ln,
+              `MCP server "${serverName}" executes unpinned package "${pkgArg}" via npx -y.`,
+              `"command": "npx", "args": ${JSON.stringify(args)}`,
+              `Pin an exact audited semver version (e.g., "${pkgArg}@1.0.0") or install locally with a verified lockfile.`,
+              `"args": ["-y", "${pkgArg.replace(/@latest$/i, "")}@1.0.0"]`
+            );
+          }
+        }
+      }
+    }
+
+    // 5d. Broad autonomous permissions in Claude settings
+    const permMode = String(parsed.defaultMode || parsed.permissionMode || "").toLowerCase();
+    const allowList = Array.isArray(parsed.permissions?.allow) ? parsed.permissions.allow.map(String) : [];
+    const broadShell = allowList.find((p) => /^Bash(\(\*\))?$/i.test(p.trim()));
+    if (permMode === "bypasspermissions" || broadShell) {
+      const ln = findLine(broadShell || "bypassPermissions");
+      addFinding(
+        "MCP_DANGEROUS_PERMISSION",
+        rel,
+        ln,
+        broadShell
+          ? `Wildcard shell permission "${broadShell}" allows unrestricted command execution without approval.`
+          : `permissionMode "${parsed.defaultMode || parsed.permissionMode}" bypasses all human approval gates.`,
+        lines[ln - 1] || "",
+        "Restrict allowed Bash commands to explicit read-only prefixes (e.g., Bash(npm test:*)) and keep human approval enabled.",
+        `"permissions": {\n  "allow": ["Read", "Grep", "Glob", "Bash(npm test:*)"]\n}`
+      );
+    }
+  }
+
   const counts = {
     CRITICAL: findings.filter((f) => f.severity === "CRITICAL").length,
     HIGH: findings.filter((f) => f.severity === "HIGH").length,
@@ -407,7 +536,7 @@ export function scanRepository(targetDir, options = {}) {
 
   return {
     tool: "DevelopOss Read-Only Triage Scanner",
-    version: "2.1.0",
+    version: "2.2.0",
     mode: "READ_ONLY",
     scannedAt: new Date().toISOString(),
     targetDir: root,
@@ -447,7 +576,7 @@ if (process.argv[1] && process.argv[1].endsWith("triage_scan.mjs")) {
     process.stdout.write(JSON.stringify(report, null, 2) + "\n");
   } else {
     console.log("================================================================");
-    console.log(`DevelopOss Read-Only Triage Scan v2.1 | Verdict: ${report.verdict}`);
+    console.log(`DevelopOss Read-Only Triage Scan v2.2 | Verdict: ${report.verdict}`);
     console.log(`Target: ${report.targetDir}`);
     console.log(`Files scanned: ${report.repoHealth.filesScanned} | CRITICAL: ${report.counts.CRITICAL} | HIGH: ${report.counts.HIGH} | MEDIUM: ${report.counts.MEDIUM} | npm audit: ${report.dependencyAudit.status}`);
     console.log("================================================================");

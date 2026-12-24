@@ -204,6 +204,26 @@ const TRIAGE_ES_MAP = {
     title: "Datos mock/demo hardcodeados en vista productiva sin bandera de entorno",
     businessImpact: "Clientes reales podrían ver métricas falsas o registros de prueba en producción.",
     developerAction: "Reemplazar por datos reales de base de datos/API o aislar detrás de una variable DEMO_MODE con indicador visible."
+  },
+  MCP_HARDCODED_TOKEN: {
+    title: "Token o credencial en texto plano dentro de configuración MCP / agente IA",
+    businessImpact: "Tokens en texto plano en .mcp.json o configs de IDE exponen bases de datos, GitHub, Slack o APIs a cualquiera con acceso al repo.",
+    developerAction: "Reemplazar el valor por una referencia de variable de entorno (${VAR}), rotar el token expuesto y excluir secretos locales en .gitignore."
+  },
+  MCP_INSECURE_TRANSPORT: {
+    title: "Servidor MCP remoto configurado sobre HTTP sin cifrar (no localhost)",
+    businessImpact: "Las llamadas a herramientas, contexto de clientes y tokens viajan sin cifrar y quedan expuestos a intercepción o tool poisoning.",
+    developerAction: "Migrar el endpoint MCP remoto a HTTPS (TLS 1.2+) con autenticación OAuth 2.1 o tokens con mínimo privilegio."
+  },
+  MCP_UNPINNED_NPX: {
+    title: "Servidor MCP ejecutado con npx -y sin versión fijada (riesgo de supply-chain)",
+    businessImpact: "Descargar automáticamente la última versión sin fijar permite compromisos upstream o tool poisoning silencioso en cada ejecución.",
+    developerAction: "Fijar una versión semver exacta auditada (ej. @paquete@1.2.3) o instalar localmente con lockfile verificado."
+  },
+  MCP_DANGEROUS_PERMISSION: {
+    title: "Permisos autónomos amplios de shell o bypassPermissions activos en config de IA",
+    businessImpact: "Un prompt injection indirecto puede ejecutar comandos destructivos locales o en la nube sin aprobación humana.",
+    developerAction: "Restringir comandos Bash a prefijos de solo lectura y mantener activa la confirmación humana."
   }
 };
 

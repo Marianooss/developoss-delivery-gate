@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "filesystem-ro": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@0.6.2", "./docs"],
+      "env": {
+        "MCP_API_KEY": "${MCP_API_KEY}"
+      }
+    },
+    "secure-crm": {
+      "url": "https://mcp.secure-crm.example.com/sse"
+    }
+  }
+}

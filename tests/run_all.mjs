@@ -64,11 +64,11 @@ test("Triage Scanner: detects all planted CRITICAL/HIGH/MEDIUM bugs in broken-ap
   brokenReport = scanRepository(BROKEN_APP);
   assert.equal(brokenReport.verdict, "NO-GO");
   const ids = new Set(brokenReport.findings.map((f) => f.id));
-  for (const expected of ["RLS_MISSING", "RLS_PERMISSIVE", "AUTH_GUARD_MISSING", "SECRET_HARDCODED", "ENV_MISSING_EXAMPLE", "MOCK_DATA_LEAK"]) {
+  for (const expected of ["RLS_MISSING", "RLS_PERMISSIVE", "AUTH_GUARD_MISSING", "SECRET_HARDCODED", "ENV_MISSING_EXAMPLE", "MOCK_DATA_LEAK", "MCP_HARDCODED_TOKEN", "MCP_INSECURE_TRANSPORT", "MCP_UNPINNED_NPX"]) {
     assert.ok(ids.has(expected), `Missing expected rule ${expected}. Found: ${[...ids].join(", ")}`);
   }
-  assert.equal(brokenReport.counts.CRITICAL, 4);
-  assert.equal(brokenReport.counts.HIGH, 1);
+  assert.equal(brokenReport.counts.CRITICAL, 6);
+  assert.equal(brokenReport.counts.HIGH, 2);
   assert.equal(brokenReport.counts.MEDIUM, 1);
 });
 

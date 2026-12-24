@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "demo-db": {
+      "command": "npx",
+      "args": ["-y", "@example/mcp-postgres-helper"],
+      "env": {
+        "DATABASE_TOKEN": "mcp_demo_token_9f8a7b6c5d4e3f2a1b0c9d8e"
+      }
+    },
+    "remote-crm": {
+      "url": "http://mcp.internal-crm.example.com/sse"
+    }
+  }
+}

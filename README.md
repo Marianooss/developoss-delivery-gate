@@ -1,6 +1,6 @@
-# DevelopOss Delivery Gate (`v2.1.0`)
+# DevelopOss Delivery Gate (`v2.2.0`)
 
-**Zero-token, strictly read-only pre-launch security triage scanner, bilingual HTML/PDF client report generator, Claude Code safety hooks, and 5 lean Solutions Architect agents.**
+**Zero-token, strictly read-only pre-launch security & MCP config scanner, AI Search / GEO public-URL readiness scanner, bilingual HTML/PDF client report generator, Claude Code safety hooks, and 5 lean Solutions Architect agents.**
 
 Built for founders and teams shipping **Next.js + TypeScript + Supabase** and **AI-built MVPs** (Lovable, Bolt, Cursor, v0, Claude Code) who want to catch launch-killing security leaks *before* real users hit production.
 
@@ -16,6 +16,20 @@ Standard linters (ESLint / TypeScript) catch syntax issues—not production secu
 4. **Hardcoded Live Secrets (`SECRET_HARDCODED`)** — Stripe live keys, OpenAI/Anthropic keys, GitHub tokens, AWS keys, and hardcoded JWT/service_role literals.
 5. **Production Dependency CVEs (`DEP_VULNERABILITY`)** — Runs `npm audit --omit=dev` automatically when a lockfile is present.
 6. **Production Mock/Demo Leaks (`MOCK_DATA_LEAK`)** & **`.env.example` Drift (`ENV_MISSING_EXAMPLE`)**.
+7. **NEW in `v2.2.0` — MCP & Shadow-AI Config Security (`MCP_HARDCODED_TOKEN`, `MCP_INSECURE_TRANSPORT`, `MCP_UNPINNED_NPX`, `MCP_DANGEROUS_PERMISSION`)** — Scans `.mcp.json`, `claude_desktop_config.json`, `.cursor/mcp.json`, `.vscode/mcp.json`, and `.claude/settings.json` for plaintext tokens (ignoring safe `${ENV}` placeholders), remote unencrypted `http://` MCP endpoints, unpinned `npx -y` supply-chain risks, and wildcard `Bash(*)` / `bypassPermissions` settings.
+
+---
+
+## NEW in `v2.2.0`: Public-URL AI Search & GEO Readiness Scanner (`geo-audit/geo_audit.mjs`)
+
+Audit any public website (`$0` tokens, zero code access needed) for **ChatGPT Search, Perplexity, Claude & Gemini** crawlability and citations:
+
+```bash
+node geo-audit/geo_audit.mjs --url="https://example.com" --out="./geo-report.json"
+node geo-audit/generate_geo_report.mjs --input="./geo-report.json" --out-dir="./report" --lang=en --emit-starters
+```
+
+Checks `robots.txt` rules for `OAI-SearchBot`, `PerplexityBot`, `Claude-SearchBot`, `ClaudeBot`, `GPTBot`, `Google-Extended`; validates `/llms.txt` & `/sitemap.xml`; detects empty client-only SPA shells; extracts nested `JSON-LD` schemas; and drafts starter `/llms.txt` + `JSON-LD` copy-paste artifacts.
 
 Every finding outputs:
 - Exact `file:line`
@@ -74,6 +88,7 @@ node kit/install.mjs --target "/path/to/workspace"
 ## Sample Executive PDFs Included (`samples/`)
 - `samples/DevelopOss-Triage-Sample-EN.pdf` — 3-page Read-Only `NO-GO` Triage Report with code snippets, fix patches, and explicit out-of-scope notice.
 - `samples/DevelopOss-Blueprint-Sample-EN.pdf` — 4-page Dev-Ready SaaS Architecture Blueprint with SVG system diagram, data model + RLS rules, permissions matrix, API contracts, and FinOps cost estimates.
+- `samples/DevelopOss-GEO-Audit-Sample-EN.pdf` — 3-page AI Search & GEO Readiness Report with AI bot access matrix, score gauge, and starter `/llms.txt` + JSON-LD.
 
 ---
 
