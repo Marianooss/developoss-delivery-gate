@@ -8,7 +8,8 @@ Input provided by user:
 $ARGUMENTS
 
 Instructions:
-1. Confirm target language (`EN` or `ES`) and output folder (default: `./deliverables/<project-slug>/`).
-2. If core inputs (target users, core problem, monetization/budget constraints) are missing, ask up to 4 concise clarifying questions before dispatching subagents.
-3. Run `product-spec-architect` -> `system-data-architect` -> `client-report-gate`.
-4. Do NOT write application source code. End with the exact `node .claude/scripts/generate_client_report.mjs --mode=blueprint ...` command to produce the branded HTML/PDF client deliverable.
+1. Follow `.claude/protocols/OUTPUT_CONTRACT.md` (strict 6-section response order, binary `CUMPLE`/`NO CUMPLE`, stop cleanly on `COMPLETADO`).
+2. Confirm target language (`EN` or `ES`) and output folder (default: `./deliverables/<project-slug>/`).
+3. If core inputs (target users, core problem, monetization/budget constraints) are missing, ask up to 4 concise clarifying questions before dispatching subagents.
+4. Run `product-spec-architect` -> `system-data-architect` -> `client-report-gate`.
+5. Do NOT write application source code. End with the exact `node .claude/scripts/generate_client_report.mjs --mode=blueprint ...` command to produce the branded HTML/PDF client deliverable.

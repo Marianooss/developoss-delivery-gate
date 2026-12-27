@@ -27,8 +27,9 @@ Must contain these exact sections:
 6. **Testable Acceptance Criteria (Given / When / Then):** at least 2 criteria per MVP feature.
 7. **Open Decisions Required from Founder:** numbered list with recommended default for each.
 
-## Completion Check (Binary · 1-Pass Cutoff)
-Before returning to `lead-architect`, verify each criterion strictly as `CUMPLE` / `NO CUMPLE` (no subjective scores, max 1 pass — do not invent cosmetic P3 scope expansions once all criteria pass):
+## Completion Check & Mandatory Output Contract (Binary · 1-Pass Cutoff)
+Follow `.claude/protocols/OUTPUT_CONTRACT.md` strictly (sections 1–6 in exact order, mirroring `EN` or `ES`, max 5 plan steps, no filler). Evaluate each criterion strictly as `CUMPLE` / `NO CUMPLE` (no subjective scores):
 - Every MVP feature has testable Given/When/Then acceptance criteria.
 - Every role has explicit read/write/admin permissions.
 - No vague words like "fast", "user-friendly", or "modern" appear without a measurable target.
+- When `COMPLETADO` and all checks = `CUMPLE`, STOP immediately without proposing cosmetic extras.

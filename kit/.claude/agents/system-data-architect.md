@@ -28,8 +28,9 @@ You are the **System & Data Architect**. You read `01_PRODUCT_SPEC.md` and produ
 
 2. **`blueprint-data.json`** — structured JSON following the schema consumed by `scripts/generate_client_report.mjs` (`projectName`, `clientName`, `lang`, `verdict`, `summary`, `architectureFlow`, `stack`, `dataModel`, `permissions`, `apiContracts`, `milestones`, `costEstimate`, `risks`, `decisions`).
 
-## Completion Check (Binary · 1-Pass Cutoff)
-Verify each criterion strictly as `CUMPLE` / `NO CUMPLE` (no subjective scores, max 1 pass — avoid speculative over-engineering or P3 refactors once all criteria pass):
+## Completion Check & Mandatory Output Contract (Binary · 1-Pass Cutoff)
+Follow `.claude/protocols/OUTPUT_CONTRACT.md` strictly (sections 1–6 in exact order, mirroring `EN` or `ES`, max 5 plan steps, no filler). Evaluate each criterion strictly as `CUMPLE` / `NO CUMPLE` (no subjective scores):
 - Every entity in the data model specifies who owns each row and how access is restricted.
 - Every third-party integration lists failure handling (retries/webhooks/fallback).
 - `blueprint-data.json` is valid JSON.
+- When `COMPLETADO` and all checks = `CUMPLE`, STOP immediately without proposing cosmetic refactors or unrequested steps.
