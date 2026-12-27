@@ -8,9 +8,10 @@ Input provided by user:
 $ARGUMENTS
 
 Instructions:
-1. NEVER modify any file in the client's repository.
-2. First run the zero-token deterministic scanner:
+1. Follow `.claude/protocols/DETERMINISTIC_AUDIT_CUTOFF.md` (1 pass max per version, binary `CUMPLE`/`NO CUMPLE`, P0/P1 block MVP with minimal fix only, P2 read-only backlog, P3 ignored).
+2. NEVER modify any file in the client's repository or `AUDIT_MEMORY.md`.
+3. First run the zero-token deterministic scanner:
    `node .claude/scripts/triage_scan.mjs --dir="<target-repo>" --out="./deliverables/<project-slug>/triage-report.json"`
-3. Dispatch `risk-security-reviewer` on `triage-report.json` + flagged files only.
-4. Dispatch `client-report-gate` to verify every finding has exact `file:line` evidence.
-5. Generate the branded HTML/PDF client report via `generate_client_report.mjs --mode=triage`.
+4. Dispatch `risk-security-reviewer` on `triage-report.json` + flagged files only (strictly P0/P1 evidence + 1-line P2 backlog).
+5. Dispatch `client-report-gate` to enforce the 6-section Fixed Response Script and binary cutoff (`APROBADO PARA MVP (GO)` stops immediately).
+6. Generate the branded HTML/PDF client report via `generate_client_report.mjs --mode=triage`.
